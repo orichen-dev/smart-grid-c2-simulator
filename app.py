@@ -1,3 +1,4 @@
+import inspect
 import os
 import sqlite3
 from datetime import datetime
@@ -7,6 +8,13 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+
+# Cross-version Streamlit width compatibility (supports both Streamlit <=1.48 and >=1.50)
+_STRETCH = (
+    {"width": "stretch"}
+    if "width" in inspect.signature(st.button).parameters
+    else {"use_container_width": True}
+)
 
 from alert_engine import (
     AlertEngine,
@@ -303,7 +311,7 @@ horizon_hours = forecast_days * 24
 
 st.sidebar.divider()
 st.sidebar.subheader("Simulation Step & Raw Dataset")
-if st.sidebar.button("Advance Simulation (+1h)", width="stretch"):
+if st.sidebar.button("Advance Simulation (+1h)", **_STRETCH):
     step_simulation_tick(load_multiplier=demand_scale, temp_delta=temp_stress)
     clear_caches()
     st.rerun()
@@ -315,7 +323,7 @@ ds_choice = st.sidebar.selectbox(
     options=dataset_options,
     index=dataset_options.index(curr_ds) if curr_ds in dataset_options else 0,
 )
-if st.sidebar.button("Clean & Reload Dataset (ETL)", width="stretch"):
+if st.sidebar.button("Clean & Reload Dataset (ETL)", **_STRETCH):
     with st.spinner("Running ETL cleaning, graph seeding, and optimization..."):
         run_etl(ds_choice)
         run_dynamic_c2_optimization(DB_PATH, requested_model="AUTO", persist_to_db=True)
@@ -323,7 +331,7 @@ if st.sidebar.button("Clean & Reload Dataset (ETL)", width="stretch"):
     clear_caches()
     st.rerun()
 
-if st.sidebar.button("Retrain & Benchmark ML1 Models", width="stretch"):
+if st.sidebar.button("Retrain & Benchmark ML1 Models", **_STRETCH):
     with st.spinner("Running ML1 Model Selection & Validation benchmark..."):
         from train_model import train_and_export_model
         train_and_export_model(DB_PATH)
@@ -562,7 +570,7 @@ with tab_map:
             paper_bgcolor="#0f172a",
             template="plotly_dark",
         )
-        st.plotly_chart(fig_map, width="stretch")
+        st.plotly_chart(fig_map, **_STRETCH)
         st.caption(
             "Node Legend: Green=LOW (<55%) | Blue=MEDIUM (55-70%) | Amber=HIGH (70-82%) | Red=CRITICAL (>=82%) | Gray=OFFLINE  •  "
             "Edge Legend: Blue=Bidirectional | Purple Dashed=Forced Direction | Thick Red=Saturated Bottleneck"
@@ -627,7 +635,7 @@ with tab_map:
             c for c in ["edge_id", "direction", "direction_mode", "abs_flow_mw", "capacity_mw", "utilization_pct", "transfer_cost", "shadow_price"]
             if c in ef_df.columns
         ]
-        st.dataframe(ef_df[cols_show].sort_values("utilization_pct", ascending=False), width="stretch", hide_index=True)
+        st.dataframe(ef_df[cols_show].sort_values("utilization_pct", ascending=False), **_STRETCH, hide_index=True)
 
     st.divider()
     st.subheader("C2 Alerts Console (ML1 + Operations Research)")
@@ -642,7 +650,7 @@ with tab_map:
             ]
             st.dataframe(
                 alerts_df[show_a_cols],
-                width="stretch",
+                **_STRETCH,
                 hide_index=True,
                 column_config={
                     "is_acknowledged": st.column_config.CheckboxColumn("Ack", disabled=True),
@@ -657,7 +665,7 @@ with tab_map:
                     options=unack["alert_id"].tolist(),
                     format_func=lambda x: f"#{x} ({unack.loc[unack['alert_id'] == x, 'asset_id'].values[0]})",
                 )
-                if st.button("Acknowledge Alert", width="stretch"):
+                if st.button("Acknowledge Alert", **_STRETCH):
                     acknowledge_alert(int(aid_sel))
                     clear_caches()
                     st.rerun()
@@ -703,7 +711,7 @@ with tab_ml:
                 "train_time_sec": "Time (s)",
             })
             clf_df["Best"] = clf_df["Best"].map({1: "★", 0: ""})
-            st.dataframe(clf_df, width="stretch", hide_index=True)
+            st.dataframe(clf_df, **_STRETCH, hide_index=True)
 
         with m_col2:
             st.markdown("**Task B: Load Forecasting (MW) + 4-Class State Forecast Accuracy**")
@@ -720,7 +728,7 @@ with tab_ml:
                 "test_4class_accuracy": "4-Class Acc",
             })
             reg_df["Best"] = reg_df["Best"].map({1: "★", 0: ""})
-            st.dataframe(reg_df, width="stretch", hide_index=True)
+            st.dataframe(reg_df, **_STRETCH, hide_index=True)
 
         d_col1, d_col2 = st.columns(2)
         with d_col1:
@@ -741,7 +749,7 @@ with tab_ml:
                 height=340,
                 margin=dict(l=20, r=20, t=20, b=20),
             )
-            st.plotly_chart(fig_cm, width="stretch")
+            st.plotly_chart(fig_cm, **_STRETCH)
 
         with d_col2:
             st.markdown(f"**Multi-Class OvR ROC Curves — `{ml_suite['best_classifier_name']}`**")
@@ -766,7 +774,7 @@ with tab_ml:
                 height=340,
                 margin=dict(l=20, r=20, t=20, b=20),
             )
-            st.plotly_chart(fig_roc, width="stretch")
+            st.plotly_chart(fig_roc, **_STRETCH)
 
         st.divider()
         st.subheader(f"2. Multi-Day Load & 4-Class State Forecast — `{selected_asset_id}` ({forecast_days} Days Ahead)")
@@ -837,7 +845,7 @@ with tab_ml:
                 hovermode="x unified",
                 margin=dict(l=20, r=20, t=30, b=20),
             )
-            st.plotly_chart(fig_fc, width="stretch")
+            st.plotly_chart(fig_fc, **_STRETCH)
 
             if not fc_df.empty:
                 fig_prob = go.Figure()
@@ -859,7 +867,7 @@ with tab_ml:
                     height=260,
                     margin=dict(l=20, r=20, t=40, b=20),
                 )
-                st.plotly_chart(fig_prob, width="stretch")
+                st.plotly_chart(fig_prob, **_STRETCH)
 
         st.divider()
         st.subheader("3. Unsupervised Load Profiling (PCA Dimensionality Reduction + K-Means k=4)")
@@ -895,13 +903,13 @@ with tab_ml:
                     height=350,
                     margin=dict(l=20, r=20, t=20, b=20),
                 )
-                st.plotly_chart(fig_pca, width="stretch")
+                st.plotly_chart(fig_pca, **_STRETCH)
             with u_col2:
                 st.metric("Explained Variance (PC1+PC2)", f"{unsup.get('total_variance_explained', 0)*100:.1f}%")
                 st.metric("K-Means Inertia", f"{unsup.get('kmeans_inertia', 0):,.0f}")
                 st.markdown("**K-Means Clusters vs. True 4 Load States:**")
                 ct_df = pd.DataFrame(unsup["crosstab"])
-                st.dataframe(ct_df, width="stretch")
+                st.dataframe(ct_df, **_STRETCH)
 
 
 # -------------------------------------------------------------------------
@@ -924,7 +932,7 @@ with tab_or:
             "Cost ($)": float(cost_val) if pd.notna(cost_val) else np.nan,
             "Decision Summary": m_res.get("summary", ""),
         })
-    st.dataframe(pd.DataFrame(comp_rows), width="stretch", hide_index=True)
+    st.dataframe(pd.DataFrame(comp_rows), **_STRETCH, hide_index=True)
 
     st.divider()
     st.subheader("Duality & Shadow Prices (Nodal LMP & Line Capacity Marginal Value)")
@@ -950,7 +958,7 @@ with tab_or:
                 height=310,
                 margin=dict(l=20, r=20, t=40, b=20),
             )
-            st.plotly_chart(fig_lmp, width="stretch")
+            st.plotly_chart(fig_lmp, **_STRETCH)
     with sh_c2:
         sp_edges = lp_res.get("shadow_prices_edges", {})
         sp_e_df = pd.DataFrame([
@@ -962,7 +970,7 @@ with tab_or:
             for eid, sp in sp_edges.items()
         ]).sort_values("Marginal Savings per +1 MW Cap ($/MW)", ascending=False)
         st.markdown("**Edge Capacity Shadow Prices (μ_ij — economic value of +1 MW expansion):**")
-        st.dataframe(sp_e_df, width="stretch", hide_index=True)
+        st.dataframe(sp_e_df, **_STRETCH, hide_index=True)
 
     st.divider()
     st.subheader("Sensitivity Analysis (RHS Demand Scaling: 85% to 160%)")
@@ -991,8 +999,8 @@ with tab_or:
         margin=dict(l=20, r=20, t=20, b=20),
         legend=dict(orientation="h", y=1.08),
     )
-    st.plotly_chart(fig_sens, width="stretch")
-    st.dataframe(sens_df, width="stretch", hide_index=True)
+    st.plotly_chart(fig_sens, **_STRETCH)
+    st.dataframe(sens_df, **_STRETCH, hide_index=True)
 
     st.divider()
     st.subheader("Graph Algorithms (BFS/DFS, Dijkstra, Bellman-Ford, Kruskal/Prim MST, Edmonds-Karp)")
@@ -1012,7 +1020,7 @@ with tab_or:
         st.markdown("**2. Minimum Spanning Tree Grid Restoration (Kruskal & Prim):**")
         st.info(mst_res["summary"])
         if mst_res.get("mst_edges"):
-            st.dataframe(pd.DataFrame(mst_res["mst_edges"]), width="stretch", hide_index=True)
+            st.dataframe(pd.DataFrame(mst_res["mst_edges"]), **_STRETCH, hide_index=True)
 
     with g_col2:
         st.markdown("**3. Minimum-Cost Reroute Path Inspector (Dijkstra vs. Bellman-Ford):**")
@@ -1045,7 +1053,7 @@ with tab_or:
         st.markdown("**4. Max-Flow / Min-Cut Bottleneck Analysis (Edmonds-Karp):**")
         st.caption(mf_res["summary"])
         if mf_res.get("min_cut_arcs"):
-            st.dataframe(pd.DataFrame(mf_res["min_cut_arcs"]), width="stretch", hide_index=True)
+            st.dataframe(pd.DataFrame(mf_res["min_cut_arcs"]), **_STRETCH, hide_index=True)
 
 
 # -------------------------------------------------------------------------
@@ -1061,12 +1069,12 @@ with tab_ctrl:
         curr_n_st = assets_df.loc[assets_df["asset_id"] == brk_aid, "status"].values[0]
         st.write(f"Current status of `{brk_aid}`: **{curr_n_st}**")
         nb1, nb2 = st.columns(2)
-        if nb1.button("Trip Node (OFFLINE)", disabled=(curr_n_st != "OPERATIONAL"), width="stretch"):
+        if nb1.button("Trip Node (OFFLINE)", disabled=(curr_n_st != "OPERATIONAL"), **_STRETCH):
             update_node_status(brk_aid, "OFFLINE", "Operator-initiated N-1 contingency trip")
             apply_control_recalculation()
             clear_caches()
             st.rerun()
-        if nb2.button("Restore Node (OPERATIONAL)", disabled=(curr_n_st == "OPERATIONAL"), width="stretch"):
+        if nb2.button("Restore Node (OPERATIONAL)", disabled=(curr_n_st == "OPERATIONAL"), **_STRETCH):
             update_node_status(brk_aid, "OPERATIONAL", "Operator restored node to service")
             apply_control_recalculation()
             clear_caches()
@@ -1079,7 +1087,7 @@ with tab_ctrl:
             sh_src = st.selectbox("Source Node:", op_ids, key="sh_src")
             sh_tgt = st.selectbox("Target Node:", [a for a in op_ids if a != sh_src], key="sh_tgt")
             sh_mw = st.number_input("Power to Shift (MW):", 100.0, 6000.0, 500.0, 100.0)
-            if st.button("Execute Load Shift", width="stretch"):
+            if st.button("Execute Load Shift", **_STRETCH):
                 execute_load_shift(sh_src, sh_tgt, sh_mw)
                 apply_control_recalculation()
                 clear_caches()
@@ -1124,7 +1132,7 @@ with tab_ctrl:
         ec1, ec2 = st.columns(2)
         e_cap = ec1.number_input("Capacity u_ij (MW):", 500.0, 20000.0, float(erow["capacity_mw"]), 500.0)
         e_cost = ec2.number_input("Transfer Cost c_ij ($/MWh):", 0.5, 50.0, float(erow["transfer_cost"]), 0.5)
-        if st.button("Apply Edge Update & Re-Optimize", width="stretch"):
+        if st.button("Apply Edge Update & Re-Optimize", **_STRETCH):
             update_edge_config(sel_eid, e_status, e_dir, e_cap, e_cost)
             run_dynamic_c2_optimization(DB_PATH, requested_model="AUTO", persist_to_db=True)
             clear_caches()
@@ -1179,8 +1187,8 @@ with tab_ctrl:
     with db_c1:
         st.markdown("**Raw Dataset Cleaning Audit (`etl_audit_log`):**")
         audit_df = load_table("etl_audit_log", "audit_id DESC LIMIT 10")
-        st.dataframe(audit_df, width="stretch", hide_index=True)
+        st.dataframe(audit_df, **_STRETCH, hide_index=True)
     with db_c2:
         st.markdown("**Operations Research Decision Log (`optimization_runs`):**")
         opt_runs_df = load_table("optimization_runs", "run_id DESC LIMIT 15")
-        st.dataframe(opt_runs_df, width="stretch", hide_index=True)
+        st.dataframe(opt_runs_df, **_STRETCH, hide_index=True)
